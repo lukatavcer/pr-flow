@@ -136,6 +136,7 @@ kbd { font: 0.72rem var(--font-code); border: 1px solid var(--line); border-radi
 .size .bar span { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
 .size tr.machine .bar span { background: var(--line); }
 .size-sum { margin: 0 0 8px; font-size: 0.88rem; }
+.big { margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; font-size: 0.88rem; background: var(--changed-bg); color: var(--changed-fg); }
 .chart g.node[data-step] { cursor: pointer; }
 .files { overflow-x: auto; }
 .files table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
@@ -188,7 +189,7 @@ kbd { font: 0.72rem var(--font-code); border: 1px solid var(--line); border-radi
         <div class="cbox" id="cbox"><div id="zbox"><pre class="mermaid">__MERMAID__</pre></div></div>
         <figcaption id="caption"></figcaption>
       </figure>
-      <div id="size-wrap"><h2 id="size-h"></h2><p class="size-sum" id="size-sum"></p><div class="files size" id="size"></div></div>
+      <div id="size-wrap"><h2 id="size-h"></h2><p class="size-sum" id="size-sum"></p><p class="big" id="big" hidden></p><div class="files size" id="size"></div></div>
       <div><h2 id="files-h"></h2><div class="files" id="files"></div></div>
     </section>
   </div>
@@ -206,6 +207,7 @@ const T = {
     kinds: { gen: 'Generated', lock: 'Lockfiles', test: 'Tests', docs: 'Docs', sql: 'SQL migrations', config: 'Config', code: (a) => `${a} code` },
     sum: (t, h) => `Total: ${t} files.` + (h ? ` Written by hand: ${h} files; the rest is generated files and lockfiles.` : ''), total: 'Total',
     hand: (n) => `Written by hand (${n})`, machine: (n) => `Generated and lockfiles (${n})`, rest: (r) => `changed lines not shown: ${r}`, single: 'New code', split: 'Before | after', nosplit: 'No changes in these lines',
+    big: (n) => `Large PR: ${n} lines of code, without tests, docs and config. Above about 1,000, a PR is hard to understand in full; consider splitting it.`,
     hint: 'Keys <kbd>j</kbd> and <kbd>k</kbd> or arrow up and down change the step, <kbd>s</kbd> switches new code and before | after.', step: 'step' },
   sl: { overview: 'Pregled', back: '← Nazaj', next: 'Naprej →', lines: (a, b) => `vrstice ${a} do ${b}`, github: 'Odpri na GitHubu',
     head: (pr) => (pr ? `veja PR #${pr}` : 'veja'), base: 'osnova, pred spremembo', files: 'Datoteke v tem PR', file: 'Datoteka', steps: 'Koraki',
@@ -214,6 +216,7 @@ const T = {
     kinds: { gen: 'Generirano', lock: 'Lockfile', test: 'Testi', docs: 'Dokumentacija', sql: 'SQL migracije', config: 'Konfiguracija', code: (a) => `Koda: ${a}` },
     sum: (t, h) => `Skupaj: ${t} datotekah.` + (h ? ` Ročno napisanih: ${h} datotekah, ostalo so generirane datoteke in lockfili.` : ''), total: 'Skupaj',
     hand: (n) => `Ročno napisane (${n})`, machine: (n) => `Generirane in lockfili (${n})`, rest: (r) => `spremenjene vrstice, ki niso prikazane: ${r}`, single: 'Nova koda', split: 'Prej | potem', nosplit: 'V teh vrsticah ni sprememb',
+    big: (n) => `Velik PR: ${n} vrstic kode, brez testov, dokumentacije in konfiguracije. Nad približno 1000 je PR težko razumeti v celoti; razmisli o razdelitvi.`,
     hint: 'Tipki <kbd>j</kbd> in <kbd>k</kbd> ali puščici gor in dol menjata korak, <kbd>s</kbd> preklopi med novo kodo in prej | potem.', step: 'korak' },
 };
 const L = T[D.lang] || T.en;
@@ -260,6 +263,9 @@ $('size-sum').textContent = L.sum(inText(all), machine.length ? inText(sumOf(SIZ
 $('size').innerHTML = `<table><thead><tr><th>${L.kind}</th><th>${L.nfiles}</th><th>+/−</th><th></th><th>${L.what}</th></tr></thead><tbody>${SIZE.map((r) =>
   `<tr class="${machine.includes(r) ? 'machine' : ''}"><td>${esc(kindName(r.kind))}</td><td class="n">${num(r.files)}</td><td class="n">${pm(r.add, r.del)}</td><td class="bar"><span style="width:${(100 * (r.add + r.del)) / widest}%"></span></td><td class="why">${esc(notes[r.kind] || '')}</td></tr>`).join('')}</tbody><tfoot><tr><td>${L.total}</td><td class="n">${num(all.files)}</td><td class="n">${pm(all.add, all.del)}</td><td></td><td></td></tr></tfoot></table>`;
 $('size-wrap').hidden = !SIZE.length;
+const codeLines = SIZE.filter((r) => r.kind.startsWith('code:')).reduce((n, r) => n + r.add + r.del, 0);
+$('big').textContent = L.big(num(codeLines));
+$('big').hidden = codeLines <= 1000;
 const stepLinks = (ns) => ns.map((n) => `<a href="#step-${n}">${n}</a>`).join(', ');
 const fileTable = (list) => `<table><thead><tr><th>${L.file}</th><th>+/−</th><th>${L.steps}</th></tr></thead><tbody>${list.map((f) =>
   `<tr class="${(f.steps.length || f.skip) && !(f.missing || []).length ? '' : 'gap'}"><td>${f.href ? `<a href="${esc(f.href)}">${esc(f.path)}</a>` : esc(f.path)}</td><td class="n">${pm(f.add, f.del)}</td><td>${f.steps.length ? stepLinks(f.steps) : f.skip ? '' : L.gap}${f.skip ? `<span class="why">${f.steps.length ? ' · ' : ''}${esc(f.skip)}</span>` : ''}${(f.missing || []).length ? `<span class="rest">${esc(L.rest(f.missing.join(', ')))}</span>` : ''}</td></tr>`).join('')}</tbody><tfoot><tr><td>${L.total}</td><td class="n">${pm(sumOf(list).add, sumOf(list).del)}</td><td></td></tr></tfoot></table>`;
