@@ -139,6 +139,7 @@ const order = [...KINDS.map(([k]) => k).slice(0, 2), 'test', ...actors.map(([a])
 const size = new Map();
 for (const f of D.overview.files) {
   const k = kindOf(f.path);
+  f.kind = k;
   const r = size.get(k) || { kind: k, add: 0, del: 0, files: 0 };
   r.add += Number(f.add) || 0; r.del += Number(f.del) || 0; r.files += 1;
   size.set(k, r);
