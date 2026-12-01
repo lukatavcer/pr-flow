@@ -16,10 +16,11 @@ const errors = [];
 const warnings = [];
 
 if (D.pr && !(D.head && D.base)) {
-  const pr = JSON.parse(run('gh', ['pr', 'view', String(D.pr), '--json', 'headRefOid,baseRefName,url']));
+  const pr = JSON.parse(run('gh', ['pr', 'view', String(D.pr), '--json', 'headRefOid,baseRefOid,baseRefName,url']));
   git('fetch', '-q', 'origin', pr.baseRefName, `pull/${D.pr}/head`);
   D.head = pr.headRefOid;
-  D.base = git('merge-base', `origin/${pr.baseRefName}`, pr.headRefOid);
+  // baseRefOid, not the branch tip: once merged, the tip contains the head and the diff is empty.
+  D.base = git('merge-base', pr.baseRefOid, pr.headRefOid);
   D.prUrl = pr.url;
   D.repo ??= pr.url.replace(/\/pull\/\d+$/, '');
 }
