@@ -7,6 +7,12 @@ A Claude Code skill that turns a pull request into a review page. The page walks
 - **Before | after.** The old code on the left and the new code on the right. Removed lines are red, added lines green. Press `s` to switch to new code only.
 - **Nothing missed.** Every changed file is listed with a link to its diff on GitHub. The build reports every changed hunk that no step shows. Files left out on purpose are listed with the reason.
 
+![Overview: what the PR does, the flowchart, and the size of the change](docs/overview.png)
+
+![A step: the text on the left, the code before and after on the right](docs/step.png)
+
+The screenshots show a made-up PR in a made-up repo.
+
 The code on the page is copied from git by `build.mjs`. Claude writes only the steps and the text, so the code is always real.
 
 ## Install
