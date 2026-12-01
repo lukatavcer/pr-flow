@@ -125,6 +125,26 @@ D.overview.files = git('diff', '--numstat', '--no-renames', D.base, D.head).spli
   return { path, add, del, steps, skip: skip[path], missing, href };
 });
 
+const KINDS = [
+  ['gen', /(\.g|\.freezed|\.gr|\.mocks)\.dart$|\/l10n\/app_localizations[^/]*\.dart$|_snapshot\.json$|\/generated\//],
+  ['lock', /(^|\/)(pnpm-lock\.yaml|package-lock\.json|yarn\.lock|Podfile\.lock|pubspec\.lock)$/],
+  ['test', /\.(spec|test|e2e-spec)\.[cm]?[jt]sx?$|_test\.dart$|(^|\/)(test|tests|__tests__|e2e)\//],
+  ['docs', /\.md$/],
+  ['sql', /\.sql$/],
+  ['config', /(^|\/)(package|project)\.json$|(^|\/)tsconfig[^/]*\.json$|\.(ya?ml|plist|xml|gradle|properties)$|\.config\.[cm]?[jt]s$/],
+];
+const actors = D.actors || [['app'], ['api']];
+const kindOf = (path) => (KINDS.find(([, re]) => re.test(path)) || [`code:${(Object.entries(D.sides || {}).find(([prefix]) => path.startsWith(prefix)) || [])[1] || actors[0][0]}`])[0];
+const order = [...KINDS.map(([k]) => k).slice(0, 2), 'test', ...actors.map(([a]) => `code:${a}`), 'docs', 'sql', 'config'];
+const size = new Map();
+for (const f of D.overview.files) {
+  const k = kindOf(f.path);
+  const r = size.get(k) || { kind: k, add: 0, del: 0, files: 0 };
+  r.add += Number(f.add) || 0; r.del += Number(f.del) || 0; r.files += 1;
+  size.set(k, r);
+}
+D.overview.size = [...size.values()].sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind));
+
 if (errors.length) {
   console.error(errors.map((e) => `ERROR ${e}`).join('\n'));
   process.exit(1);
@@ -138,3 +158,4 @@ const html = template
 writeFileSync(output, html);
 if (warnings.length) console.warn(warnings.map((w) => `WARN ${w}`).join('\n'));
 console.log(`${output}: ${D.steps.length} steps, ${D.overview.files.length} files, ${(html.length / 1024).toFixed(0)} KB`);
+console.log(D.overview.size.map((r) => `${r.kind} ${r.files} files +${r.add} −${r.del}`).join('\n'));

@@ -122,8 +122,20 @@ kbd { font: 0.72rem var(--font-code); border: 1px solid var(--line); border-radi
 .ov h2 { font: 600 1.05rem/1.3 var(--font-head); margin: 0 0 6px; }
 .ov figure { margin: 0; }
 .ov figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
-.chart { overflow-x: auto; }
-.chart pre.mermaid { margin: 0; background: none; display: flex; justify-content: center; font-family: var(--font-text); }
+.zoom { justify-content: flex-end; margin-bottom: 6px; }
+.zoom #zpct { min-width: 5ch; font-variant-numeric: tabular-nums; }
+.cbox { height: 440px; min-height: 160px; resize: vertical; overflow: auto; scrollbar-gutter: stable; border: 1px solid var(--line); border-radius: 8px; }
+.cbox pre.mermaid { margin: 0; padding: 8px; background: none; font-family: var(--font-text); }
+#zbox { margin: 0 auto; }
+.cbox svg { display: block; width: 100% !important; max-width: none !important; height: auto !important; }
+.chart.full { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--surface); padding: max(12px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.chart.full .cbox { flex: 1; height: auto; resize: none; }
+.files.size td:first-child { font-family: inherit; font-size: 0.82rem; white-space: nowrap; }
+.size tr.machine td { color: var(--muted); }
+.size .bar { width: 160px; min-width: 100px; }
+.size .bar span { display: block; height: 8px; border-radius: 4px; background: var(--accent); }
+.size tr.machine .bar span { background: var(--line); }
+.size-sum { margin: 0 0 8px; font-size: 0.88rem; }
 .chart g.node[data-step] { cursor: pointer; }
 .files { overflow-x: auto; }
 .files table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
@@ -168,7 +180,12 @@ kbd { font: 0.72rem var(--font-code); border: 1px solid var(--line); border-radi
       <div class="scroll" id="scroll" tabindex="0"><div class="lines" id="lines"></div></div>
     </section>
     <section class="pane ov" id="overview">
-      <figure id="fig" class="chart"><pre class="mermaid">__MERMAID__</pre><figcaption id="caption"></figcaption></figure>
+      <figure id="fig" class="chart">
+        <div class="nav zoom" id="zoom"><button type="button" data-z="out" aria-label="−">−</button><button type="button" data-z="one" id="zpct">100%</button><button type="button" data-z="in" aria-label="+">+</button><button type="button" data-z="all" id="zall"></button><button type="button" data-z="full" id="zfull"></button></div>
+        <div class="cbox" id="cbox"><div id="zbox"><pre class="mermaid">__MERMAID__</pre></div></div>
+        <figcaption id="caption"></figcaption>
+      </figure>
+      <div id="size-wrap"><h2 id="size-h"></h2><p class="size-sum" id="size-sum"></p><div class="files size" id="size"></div></div>
       <div><h2 id="files-h"></h2><div class="files" id="files"></div></div>
     </section>
   </div>
@@ -181,11 +198,17 @@ const D = JSON.parse(document.getElementById('data').textContent);
 const T = {
   en: { overview: 'Overview', back: '← Back', next: 'Next →', lines: (a, b) => `lines ${a} to ${b}`, github: 'Open on GitHub',
     head: (pr) => (pr ? `PR #${pr} branch` : 'branch'), base: 'base, before the change', files: 'Files in this PR', file: 'File', steps: 'Steps',
-    gap: 'not in the walkthrough', rest: (r) => `changed lines not shown: ${r}`, single: 'New code', split: 'Before | after', nosplit: 'No changes in these lines',
+    gap: 'not in the walkthrough', all: 'Whole chart', full: 'Full screen', close: 'Close',
+    size: 'Size of the change', kind: 'Kind', nfiles: 'Files', what: 'What it is',
+    kinds: { gen: 'Generated', lock: 'Lockfiles', test: 'Tests', docs: 'Docs', sql: 'SQL migrations', config: 'Config', code: (a) => `${a} code` },
+    sum: (a, d, f, hand) => `+${a} −${d} in ${f} files.` + (hand === null ? '' : ` Written by hand: +${hand} lines, without generated files and lockfiles.`), rest: (r) => `changed lines not shown: ${r}`, single: 'New code', split: 'Before | after', nosplit: 'No changes in these lines',
     hint: 'Keys <kbd>j</kbd> and <kbd>k</kbd> or arrow up and down change the step, <kbd>s</kbd> switches new code and before | after.', step: 'step' },
   sl: { overview: 'Pregled', back: '← Nazaj', next: 'Naprej →', lines: (a, b) => `vrstice ${a} do ${b}`, github: 'Odpri na GitHubu',
     head: (pr) => (pr ? `veja PR #${pr}` : 'veja'), base: 'osnova, pred spremembo', files: 'Datoteke v tem PR', file: 'Datoteka', steps: 'Koraki',
-    gap: 'ni v sprehodu', rest: (r) => `spremenjene vrstice, ki niso prikazane: ${r}`, single: 'Nova koda', split: 'Prej | potem', nosplit: 'V teh vrsticah ni sprememb',
+    gap: 'ni v sprehodu', all: 'Cel diagram', full: 'Celozaslonsko', close: 'Zapri',
+    size: 'Velikost spremembe', kind: 'Vrsta', nfiles: 'Datoteke', what: 'Kaj je',
+    kinds: { gen: 'Generirano', lock: 'Lockfile', test: 'Testi', docs: 'Dokumentacija', sql: 'SQL migracije', config: 'Konfiguracija', code: (a) => `Koda: ${a}` },
+    sum: (a, d, f, hand) => `+${a} −${d} v ${f} datotekah.` + (hand === null ? '' : ` Ročno napisanih: +${hand} vrstic, brez generiranih datotek in lockfilov.`), rest: (r) => `spremenjene vrstice, ki niso prikazane: ${r}`, single: 'Nova koda', split: 'Prej | potem', nosplit: 'V teh vrsticah ni sprememb',
     hint: 'Tipki <kbd>j</kbd> in <kbd>k</kbd> ali puščici gor in dol menjata korak, <kbd>s</kbd> preklopi med novo kodo in prej | potem.', step: 'korak' },
 };
 const L = T[D.lang] || T.en;
@@ -216,6 +239,17 @@ $('next').textContent = L.next;
 $('caption').textContent = D.overview.caption || '';
 if (!D.overview.mermaid) $('fig').hidden = true;
 $('files-h').textContent = L.files;
+const SIZE = D.overview.size || [];
+const kindName = (k) => (k.startsWith('code:') ? L.kinds.code(actorName(k.slice(5))) : L.kinds[k] || k);
+const total = (f) => SIZE.reduce((n, r) => n + r[f], 0);
+const machine = SIZE.filter((r) => r.kind === 'gen' || r.kind === 'lock');
+const widest = Math.max(1, ...SIZE.map((r) => r.add + r.del));
+const notes = D.overview.sizeNotes || {};
+$('size-h').textContent = L.size;
+$('size-sum').textContent = L.sum(total('add'), total('del'), D.overview.files.length, machine.length ? total('add') - machine.reduce((n, r) => n + r.add, 0) : null);
+$('size').innerHTML = `<table><thead><tr><th>${L.kind}</th><th>${L.nfiles}</th><th>+/−</th><th></th><th>${L.what}</th></tr></thead><tbody>${SIZE.map((r) =>
+  `<tr class="${machine.includes(r) ? 'machine' : ''}"><td>${esc(kindName(r.kind))}</td><td class="n">${r.files}</td><td class="n"><span class="plus">+${r.add}</span> <span class="minus">−${r.del}</span></td><td class="bar"><span style="width:${(100 * (r.add + r.del)) / widest}%"></span></td><td class="why">${esc(notes[r.kind] || '')}</td></tr>`).join('')}</tbody></table>`;
+$('size-wrap').hidden = !SIZE.length;
 const stepLinks = (ns) => ns.map((n) => `<a href="#step-${n}">${n}</a>`).join(', ');
 $('files').innerHTML = `<table><thead><tr><th>${L.file}</th><th>+/−</th><th>${L.steps}</th></tr></thead><tbody>${D.overview.files.map((f) =>
   `<tr class="${(f.steps.length || f.skip) && !(f.missing || []).length ? '' : 'gap'}"><td>${f.href ? `<a href="${esc(f.href)}">${esc(f.path)}</a>` : esc(f.path)}</td><td class="n"><span class="plus">+${f.add}</span> <span class="minus">−${f.del}</span></td><td>${f.steps.length ? stepLinks(f.steps) : f.skip ? '' : L.gap}${f.skip ? `<span class="why">${f.steps.length ? ' · ' : ''}${esc(f.skip)}</span>` : ''}${(f.missing || []).length ? `<span class="rest">${esc(L.rest(f.missing.join(', ')))}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
@@ -248,6 +282,7 @@ function place() {
 
 function show(i, t) {
   step = Math.max(0, Math.min(N, i));
+  if (step && $('fig').classList.contains('full')) setFull(false);
   tab = t;
   items.forEach((li, n) => {
     li.classList.toggle('on', n === step);
@@ -305,8 +340,64 @@ const hookChart = () => {
     g.addEventListener('click', () => show(Number(m[1]), 0));
   });
 };
-const chartWatch = new MutationObserver(hookChart);
-chartWatch.observe($('fig'), { childList: true, subtree: true });
+let zoom = 0;
+const box = $('cbox');
+let zNow = 1;
+const applyZoom = () => {
+  const svg = box.querySelector('svg');
+  if (!svg || !box.clientWidth) return;
+  const { width: w } = svg.viewBox.baseVal;
+  if (!w) return;
+  const z = zoom || Math.min(1, (box.clientWidth - 16) / w);
+  $('zbox').style.width = `${w * z + 16}px`;
+  zNow = z;
+  $('zpct').textContent = `${Math.round(z * 100)}%`;
+};
+const setZoom = (z, keepCenter = true) => {
+  const cx = (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth, cy = (box.scrollTop + box.clientHeight / 2) / box.scrollHeight;
+  zoom = Math.max(0.2, Math.min(4, z));
+  applyZoom();
+  if (keepCenter) { box.scrollLeft = cx * box.scrollWidth - box.clientWidth / 2; box.scrollTop = cy * box.scrollHeight - box.clientHeight / 2; }
+};
+const current = () => zNow;
+const fitAll = () => {
+  for (let i = 0; i < 2; i++) {
+    const r = box.querySelector('svg')?.getBoundingClientRect();
+    if (!r?.width) return;
+    setZoom(zNow * Math.min((box.clientWidth - 24) / r.width, (box.clientHeight - 24) / r.height), false);
+  }
+  box.scrollTo(0, 0);
+};
+const setFull = (on) => {
+  $('fig').classList.toggle('full', on);
+  $('zfull').textContent = on ? L.close : L.full;
+  zoom = 0;
+  if (on) fitAll(); else applyZoom();
+};
+$('zall').textContent = L.all;
+$('zfull').textContent = L.full;
+$('zoom').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-z]');
+  if (!b) return;
+  const k = b.dataset.z;
+  if (k === 'in') setZoom(current() * 1.25);
+  if (k === 'out') setZoom(current() / 1.25);
+  if (k === 'one') setZoom(1);
+  if (k === 'all') fitAll();
+  if (k === 'full') setFull(!$('fig').classList.contains('full'));
+});
+box.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); setZoom(current() * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+new ResizeObserver(() => { if (!zoom) applyZoom(); }).observe(box);
+let drawn = null;
+const onChart = () => {
+  const svg = box.querySelector('svg');
+  if (!svg || svg === drawn) return;
+  drawn = svg;
+  hookChart();
+  applyZoom();
+};
+new MutationObserver(onChart).observe(box, { childList: true, subtree: true });
+onChart();
 
 const setMode = (m) => {
   mode = m;
@@ -320,6 +411,7 @@ $('prev').addEventListener('click', () => show(step - 1, 0));
 $('next').addEventListener('click', () => show(step + 1, 0));
 narrow.addEventListener('change', place);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('fig').classList.contains('full')) { setFull(false); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('#scroll')) return;
   if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); show(step + 1, 0); }
   if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); show(step - 1, 0); }
