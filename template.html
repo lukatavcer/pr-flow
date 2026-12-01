@@ -1,0 +1,332 @@
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* VOICE work: a code review read beside the running flow
+   IDEA a guided walkthrough: overview map first, then each hop with the real code
+   PICTURE the flowchart of the PR (mermaid), then the highlighted code pane per step
+   COLOUR cool grey ground, white surfaces, blue for focus, amber for highlighted lines, green added, red removed
+   TYPE Space Grotesk headings + Inter text + JetBrains Mono code
+   LAYOUT laptop: steps list left, chart or code right; phone: one column, the pane opens inside the step */
+:root {
+  --bg: #f4f6f9; --surface: #ffffff; --fg: #1a2230; --muted: #5a6779; --line: #dde2ea;
+  --accent: #2c56cf; --accent-soft: #e4ebfb; --mark: #fff3c9; --mark-edge: #e0b93b;
+  --changed-fg: #8a4a05; --changed-bg: #fdecd2; --add: #1d7f3c; --add-bg: #e3f5e8; --del: #b42318; --del-bg: #fde8e6;
+  --tok-k: #2c56cf; --tok-s: #0b7566; --tok-c: #7a8697; --tok-a: #9a3fa8;
+  --app: #6234c4; --app-bg: #ece4fb; --api: #0a6b5d; --api-bg: #d9f2ec; --note: #6b5200;
+  --font-text: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "Space Grotesk", Inter, system-ui, sans-serif;
+  --font-code: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #11151c; --surface: #181d27; --fg: #e4e9f1; --muted: #94a1b4; --line: #2a3242;
+  --accent: #86a8ff; --accent-soft: #212c48; --mark: #3a3212; --mark-edge: #b8962e;
+  --changed-fg: #f3bd6c; --changed-bg: #3b2b10; --add: #6fd28f; --add-bg: #15301f; --del: #ff9b8f; --del-bg: #3a1a18;
+  --tok-k: #86a8ff; --tok-s: #6dd4c1; --tok-c: #7c889b; --tok-a: #d596e0;
+  --app: #c3a9ff; --app-bg: #2d2350; --api: #77dcc9; --api-bg: #123a34; --note: #ecd58a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #11151c; --surface: #181d27; --fg: #e4e9f1; --muted: #94a1b4; --line: #2a3242;
+  --accent: #86a8ff; --accent-soft: #212c48; --mark: #3a3212; --mark-edge: #b8962e;
+  --changed-fg: #f3bd6c; --changed-bg: #3b2b10; --add: #6fd28f; --add-bg: #15301f; --del: #ff9b8f; --del-bg: #3a1a18;
+  --tok-k: #86a8ff; --tok-s: #6dd4c1; --tok-c: #7c889b; --tok-a: #d596e0;
+  --app: #c3a9ff; --app-bg: #2d2350; --api: #77dcc9; --api-bg: #123a34; --note: #ecd58a; color-scheme: dark }
+
+html, body { height: 100%; }
+body { background: var(--bg); color: var(--fg); font: 14px/1.55 var(--font-text); }
+.app { height: 100%; box-sizing: border-box; display: grid; grid-template-columns: minmax(320px, 29rem) minmax(0, 1fr); gap: 16px;
+  padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.flow { overflow-y: auto; min-width: 0; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+h1 { font: 600 1.5rem/1.2 var(--font-head); margin: 0; text-wrap: balance; }
+.lede { margin: 0; color: var(--muted); }
+.lede a { color: var(--accent); }
+.badge { display: inline-block; font-size: 0.72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--changed-bg); color: var(--changed-fg); white-space: nowrap; }
+.badge.plan { background: var(--accent-soft); color: var(--accent); }
+#steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+#steps > li { border-radius: 10px; min-width: 0; }
+#steps > li.on { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.step { all: unset; box-sizing: border-box; width: 100%; cursor: pointer; display: grid; grid-template-columns: 1.75rem minmax(0, 1fr); gap: 10px; padding: 9px 10px; border-radius: 10px; }
+.step:hover { background: var(--accent-soft); }
+li.on > .step:hover { background: none; }
+.step:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.num { width: 1.75rem; height: 1.75rem; border-radius: 50%; display: grid; place-items: center; font: 600 0.8rem var(--font-head); background: var(--line); color: var(--fg); font-variant-numeric: tabular-nums; }
+li.on .num { background: var(--accent); color: var(--surface); }
+.head { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.75rem; color: var(--muted); }
+.name { font: 600 0.95rem/1.3 var(--font-head); }
+.body { padding: 0 12px 12px calc(1.75rem + 20px); }
+.body p, .body ol, .body ul { margin: 0 0 8px; }
+.body ol, .body ul { padding-left: 1.2rem; }
+.body > :last-child { margin-bottom: 0; }
+.body h4 { margin: 12px 0 4px; font: 600 0.72rem var(--font-head); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.body h4:first-child { margin-top: 0; }
+.body li { margin-bottom: 3px; }
+code { font: 0.86em var(--font-code); background: var(--accent-soft); padding: 1px 4px; border-radius: 4px; overflow-wrap: anywhere; }
+
+.pane { min-width: 0; min-height: 0; flex: 1; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.away { position: absolute; left: -10000px; top: 0; width: 900px; }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.tab, .nav button { font: 500 0.8rem var(--font-text); color: var(--muted); background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 9px; cursor: pointer; }
+.tab[aria-selected="true"] { color: var(--fg); background: var(--accent-soft); border-color: var(--line); }
+.tab:hover, .nav button:hover:not(:disabled) { color: var(--fg); }
+.tab:focus-visible, .nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.nav { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.nav button { border-color: var(--line); }
+.nav button:disabled { opacity: 0.4; cursor: default; }
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 12px; font: 0.76rem var(--font-code); color: var(--muted); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.path b { color: var(--fg); font-weight: 500; }
+.path a { color: var(--accent); margin-left: auto; white-space: nowrap; font-family: var(--font-text); }
+.scroll { position: relative; flex: 1; overflow: auto; font: 12.5px/1.6 var(--font-code); padding-block: 8px; }
+.lines { min-width: max-content; }
+.l { display: grid; grid-template-columns: 1ch 4ch 1fr; gap: 0 10px; padding: 0 14px 0 6px; white-space: pre; border-left: 3px solid transparent; }
+.l > span:nth-child(-n+2) { text-align: right; color: var(--muted); opacity: 0.7; user-select: none; }
+.l.add > span:first-child { color: var(--add); opacity: 1; font-weight: 600; }
+.l.add > span:nth-child(2) { color: var(--add); opacity: 1; }
+.l.hl { background: var(--mark); border-left-color: var(--mark-edge); }
+.l i { font-style: normal; }
+.l .k { color: var(--tok-k); } .l .s { color: var(--tok-s); } .l .c { color: var(--tok-c); } .l .a { color: var(--tok-a); }
+.mode { display: inline-flex; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; }
+.mode button { font: 500 0.78rem var(--font-text); color: var(--muted); background: none; border: 0; padding: 4px 9px; cursor: pointer; }
+.mode button[aria-pressed="true"] { color: var(--fg); background: var(--accent-soft); }
+.mode button:disabled { opacity: 0.4; cursor: default; }
+.mode button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.lines.split { min-width: 0; }
+.r { display: grid; grid-template-columns: 4ch minmax(0, 1fr) 4ch minmax(0, 1fr); border-left: 3px solid transparent; }
+.r > span { padding: 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.r > span:nth-child(odd) { text-align: right; color: var(--muted); opacity: 0.7; user-select: none; padding: 0 4px 0 0; }
+.r > span:nth-child(3) { border-left: 1px solid var(--line); }
+.r .o { background: var(--del-bg); }
+.r .o.n { color: var(--del); opacity: 1; }
+.r .w { background: var(--add-bg); }
+.r .w.n { color: var(--add); opacity: 1; }
+.r .x { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px); opacity: 0.5; }
+.r.hl { border-left-color: var(--mark-edge); }
+.r.hl > span:nth-child(4) { box-shadow: inset 0 0 0 999px var(--mark); }
+.r.hl > span.w:nth-child(4) { box-shadow: inset 3px 0 0 var(--add), inset 0 0 0 999px var(--mark); }
+.split .note { position: static; padding-left: calc(50% + 4ch + 8px); max-width: none; width: auto; }
+.files .rest { color: var(--changed-fg); display: block; }
+.side { display: inline-block; font: 600 0.68rem var(--font-head); letter-spacing: 0.06em; padding: 1px 6px; border-radius: 5px; white-space: nowrap; color: var(--note); background: var(--mark); }
+.side.app { color: var(--app); background: var(--app-bg); }
+.side.api { color: var(--api); background: var(--api-bg); }
+.path .side { font-size: 0.86rem; padding: 3px 10px; border-radius: 7px; margin-right: 10px; }
+.lane { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border-bottom: 1px solid var(--line); font-size: 0.8rem; }
+.lane span { padding: 2px 9px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+.lane span.on { color: var(--surface); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.lane b { font-weight: 500; margin-left: 4px; }
+.note { position: sticky; left: 0; width: max-content; max-width: 100%; white-space: normal; box-sizing: border-box; margin: 6px 0 0; padding: 2px 10px 2px calc(5ch + 31px); font: 600 0.78rem var(--font-text); color: var(--note); }
+.body a, .note a, .ov a { color: var(--accent); }
+.hint { margin: 0; font-size: 0.78rem; color: var(--muted); }
+kbd { font: 0.72rem var(--font-code); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; background: var(--surface); }
+
+.ov { overflow: auto; padding: 16px clamp(12px, 2vw, 24px); display: flex; flex-direction: column; gap: 18px; }
+.ov h2 { font: 600 1.05rem/1.3 var(--font-head); margin: 0 0 6px; }
+.ov figure { margin: 0; }
+.ov figcaption { color: var(--muted); font-size: 0.85rem; margin-top: 6px; }
+.chart { overflow-x: auto; }
+.chart pre.mermaid { margin: 0; background: none; display: flex; justify-content: center; font-family: var(--font-text); }
+.chart g.node[data-step] { cursor: pointer; }
+.files { overflow-x: auto; }
+.files table { border-collapse: collapse; width: 100%; font-size: 0.82rem; }
+.files th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.files td { padding: 4px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.files td:first-child { font-family: var(--font-code); font-size: 0.78rem; overflow-wrap: anywhere; }
+.files td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.files .plus { color: var(--add); }
+.files .minus { color: var(--changed-fg); }
+.files tr.gap td { background: var(--changed-bg); }
+.files .why { color: var(--muted); }
+.files td:first-child a { color: inherit; text-decoration-color: var(--line); }
+.files td:first-child a:hover { color: var(--accent); }
+
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  .app { display: block; height: auto; }
+  .flow { overflow: visible; padding-right: 0; }
+  #stage { display: none; }
+  .pane { margin: 0 8px 10px; }
+  .scroll { max-height: 70vh; flex: none; }
+  .hint { display: none; }
+}
+</style>
+
+<div class="app">
+  <div class="flow">
+    <h1>__TITLE__</h1>
+    <p class="lede" id="lede"></p>
+    <ol id="steps"></ol>
+    <p class="hint" id="hint"></p>
+  </div>
+  <div id="stage" style="min-width:0;min-height:0;display:flex">
+    <section class="pane" id="code" aria-live="polite" hidden>
+      <div class="lane" id="lane"></div>
+      <div class="bar">
+        <div class="tabs" id="tabs" role="tablist"></div>
+        <div class="mode" id="mode"><button type="button" data-mode="single"></button><button type="button" data-mode="split"></button></div>
+        <div class="nav"><button type="button" id="prev"></button><span id="pos"></span><button type="button" id="next"></button></div>
+      </div>
+      <div class="path" id="path"></div>
+      <div class="scroll" id="scroll" tabindex="0"><div class="lines" id="lines"></div></div>
+    </section>
+    <section class="pane ov" id="overview">
+      <figure id="fig" class="chart"><pre class="mermaid">__MERMAID__</pre><figcaption id="caption"></figcaption></figure>
+      <div><h2 id="files-h"></h2><div class="files" id="files"></div></div>
+    </section>
+  </div>
+</div>
+
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+const D = JSON.parse(document.getElementById('data').textContent);
+const T = {
+  en: { overview: 'Overview', back: '← Back', next: 'Next →', lines: (a, b) => `lines ${a} to ${b}`, github: 'Open on GitHub',
+    head: (pr) => (pr ? `PR #${pr} branch` : 'branch'), base: 'base, before the change', files: 'Files in this PR', file: 'File', steps: 'Steps',
+    gap: 'not in the walkthrough', rest: (r) => `changed lines not shown: ${r}`, single: 'New code', split: 'Before | after', nosplit: 'No changes in these lines',
+    hint: 'Keys <kbd>j</kbd> and <kbd>k</kbd> or arrow up and down change the step, <kbd>s</kbd> switches new code and before | after.', step: 'step' },
+  sl: { overview: 'Pregled', back: '← Nazaj', next: 'Naprej →', lines: (a, b) => `vrstice ${a} do ${b}`, github: 'Odpri na GitHubu',
+    head: (pr) => (pr ? `veja PR #${pr}` : 'veja'), base: 'osnova, pred spremembo', files: 'Datoteke v tem PR', file: 'Datoteka', steps: 'Koraki',
+    gap: 'ni v sprehodu', rest: (r) => `spremenjene vrstice, ki niso prikazane: ${r}`, single: 'Nova koda', split: 'Prej | potem', nosplit: 'V teh vrsticah ni sprememb',
+    hint: 'Tipki <kbd>j</kbd> in <kbd>k</kbd> ali puščici gor in dol menjata korak, <kbd>s</kbd> preklopi med novo kodo in prej | potem.', step: 'korak' },
+};
+const L = T[D.lang] || T.en;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const TOKEN = /(\/\/.*$|#.*$|\/\*.*?\*\/|^\s*\/?\*.*$)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`)|\b(import|export|from|const|let|var|final|async|await|return|if|else|throw|try|catch|new|class|interface|implements|extends|private|readonly|static|function|switch|case|default|break|required|void|this|null|true|false|typeof|instanceof|enum|abstract|late|override|type)\b|(@\w+)/g;
+const paint = (line) => esc(line).replace(/&quot;/g, '"').replace(TOKEN, (m, c, s, k) => `<i class="${c ? 'c' : s ? 's' : k ? 'k' : 'a'}">${m}</i>`);
+const ACTORS = D.actors || [['app', 'Mobile app'], ['api', 'API']];
+const actorName = (id) => (ACTORS.find(([a]) => a === id) || [id, id])[1];
+const sideOf = (p) => p.side || (Object.entries(D.sides || {}).find(([prefix]) => p.path.startsWith(prefix)) || [])[1] || ACTORS[0][0];
+const tag = (p) => `<span class="side ${esc(sideOf(p))}">${esc(actorName(sideOf(p)).toUpperCase())}</span>`;
+const STEP_WORD = /\b(steps?|korak(?:a|u|om|ih)?) (\d+)\b/gi;
+const link = (html) => html.replace(STEP_WORD, (m, w, n) => `${w} <a href="#step-${n}">${n}</a>`);
+const STEPS = D.steps;
+const N = STEPS.length;
+let step = 0;
+let tab = 0;
+let mode = 'split';
+try { mode = localStorage.getItem('pr-flow-mode') || mode; } catch (e) { /* the saved mode is a convenience only */ }
+$('mode').children[0].textContent = L.single;
+$('mode').children[1].textContent = L.split;
+const narrow = matchMedia('(max-width: 860px)');
+
+$('lede').innerHTML = link(D.lede || '') + (D.prUrl ? ` <a href="${esc(D.prUrl)}">PR #${esc(D.pr)}</a>` : '');
+$('hint').innerHTML = L.hint || '';
+$('prev').textContent = L.back;
+$('next').textContent = L.next;
+$('caption').textContent = D.overview.caption || '';
+if (!D.overview.mermaid) $('fig').hidden = true;
+$('files-h').textContent = L.files;
+const stepLinks = (ns) => ns.map((n) => `<a href="#step-${n}">${n}</a>`).join(', ');
+$('files').innerHTML = `<table><thead><tr><th>${L.file}</th><th>+/−</th><th>${L.steps}</th></tr></thead><tbody>${D.overview.files.map((f) =>
+  `<tr class="${(f.steps.length || f.skip) && !(f.missing || []).length ? '' : 'gap'}"><td>${f.href ? `<a href="${esc(f.href)}">${esc(f.path)}</a>` : esc(f.path)}</td><td class="n"><span class="plus">+${f.add}</span> <span class="minus">−${f.del}</span></td><td>${f.steps.length ? stepLinks(f.steps) : f.skip ? '' : L.gap}${f.skip ? `<span class="why">${f.steps.length ? ' · ' : ''}${esc(f.skip)}</span>` : ''}${(f.missing || []).length ? `<span class="rest">${esc(L.rest(f.missing.join(', ')))}</span>` : ''}</td></tr>`).join('')}</tbody></table>`;
+
+const head = (i) => {
+  if (i === 0) return `<span class="num">·</span><span class="head"><span class="name">${esc(L.overview)}</span></span>`;
+  const s = STEPS[i - 1];
+  const sides = [...new Set(s.panes.map(sideOf))].map((id) => tag({ side: id, path: '' })).join(' ');
+  const badge = s.badge ? ` <span class="badge plan">${esc(s.badge)}</span>` : s.changed ? ` <span class="badge">${D.pr ? `PR #${esc(D.pr)}` : 'changed'}</span>` : '';
+  return `<span class="num">${i}</span><span class="head"><span class="meta">${sides}${badge}</span><span class="name">${esc(s.title)}</span></span>`;
+};
+const items = [D.overview, ...STEPS].map((s, i) => {
+  const li = document.createElement('li');
+  li.innerHTML = `<button type="button" class="step" aria-expanded="false">${head(i)}</button><div class="body" hidden>${link(s.text || '')}</div>`;
+  li.firstChild.addEventListener('click', () => show(i, 0));
+  $('steps').append(li);
+  return li;
+});
+
+function place() {
+  const pane = step === 0 ? $('overview') : $('code');
+  const other = step === 0 ? $('code') : $('overview');
+  if (narrow.matches) items[step].append(pane);
+  else $('stage').append(pane);
+  pane.hidden = false;
+  pane.classList.remove('away');
+  if (other === $('overview')) other.classList.add('away');
+  else other.hidden = true;
+}
+
+function show(i, t) {
+  step = Math.max(0, Math.min(N, i));
+  tab = t;
+  items.forEach((li, n) => {
+    li.classList.toggle('on', n === step);
+    li.firstChild.setAttribute('aria-expanded', n === step);
+    li.lastChild.hidden = n !== step;
+  });
+  place();
+  try { history.replaceState(null, '', `#step-${step}`); } catch (e) { /* the hash is a convenience only */ }
+  items[step].scrollIntoView({ block: 'nearest' });
+  if (step === 0) return;
+  const s = STEPS[step - 1];
+  const pane = s.panes[tab];
+  $('tabs').innerHTML = s.panes.map((p, n) => `<button type="button" class="tab" role="tab" aria-selected="${n === tab}" data-n="${n}">${tag(p)} ${esc(p.label)}</button>`).join('');
+  const marks = pane.hl.length ? `#L${pane.hl[0][0]}-L${pane.hl[0][1]}` : '';
+  const source = pane.ref === 'head' ? L.head(D.pr) : pane.ref === 'base' ? L.base : pane.sha.slice(0, 8);
+  $('path').innerHTML = `${tag(pane)}<b>${esc(pane.path)}</b><span>${L.lines(pane.from, pane.to)} · ${esc(source)}</span>${D.repo ? `<a href="${esc(D.repo)}/blob/${pane.sha}/${esc(pane.path)}${marks}">${L.github}</a>` : ''}`;
+  const lane = s.lane || {};
+  const on = lane.on || [...new Set(s.panes.map(sideOf))];
+  $('lane').innerHTML = ACTORS.map(([id, name]) => `<span class="${on.includes(id) ? 'on' : ''}">${esc(name)}</span>`).join('') + (lane.cap ? `<b>${esc(lane.cap)}</b>` : '');
+  const inAny = (ranges, no) => ranges.some(([a, b]) => no >= a && no <= b);
+  const canSplit = (pane.split || []).some((r) => r[4] !== 'ctx');
+  const split = canSplit && mode === 'split';
+  [...$('mode').children].forEach((b) => {
+    b.setAttribute('aria-pressed', String((b.dataset.mode === 'split') === split));
+    b.disabled = b.dataset.mode === 'split' && !canSplit;
+    b.title = b.disabled ? L.nosplit : '';
+  });
+  $('mode').hidden = !pane.split;
+  $('lines').classList.toggle('split', split);
+  const note = (no) => { const k = pane.hl.findIndex(([a]) => a === no); return k < 0 ? '' : `<div class="note">${link(esc(pane.notes[k]))}</div>`; };
+  if (split) {
+    $('lines').innerHTML = pane.split.map(([on, ot, nn, nt, kind]) => {
+      const o = kind === 'del' || kind === 'mod' ? ' o' : on === null ? ' x' : '';
+      const w = kind === 'add' || kind === 'mod' ? ' w' : nn === null ? ' x' : '';
+      return `${nn === null ? '' : note(nn)}<div class="r${nn !== null && inAny(pane.hl, nn) ? ' hl' : ''}"><span class="n${o}">${on ?? ''}</span><span class="${o}">${on === null ? '' : paint(ot) || ' '}</span><span class="n${w}">${nn ?? ''}</span><span class="${w}">${nn === null ? '' : paint(nt) || ' '}</span></div>`;
+    }).join('');
+  } else $('lines').innerHTML = pane.lines.map((line, n) => {
+    const no = pane.from + n;
+    const add = inAny(pane.added || [], no);
+    return `${note(no)}<div class="l${inAny(pane.hl, no) ? ' hl' : ''}${add ? ' add' : ''}"><span>${add ? '+' : ''}</span><span>${no}</span><span>${paint(line) || ' '}</span></div>`;
+  }).join('');
+  $('pos').textContent = `${step} / ${N}`;
+  $('prev').disabled = step === 0;
+  $('next').disabled = step === N;
+  const first = $('lines').querySelector('.note, .hl, .o, .w');
+  $('scroll').scrollTop = first ? Math.max(0, first.offsetTop - 56) : 0;
+  $('scroll').scrollLeft = 0;
+}
+
+const hookChart = () => {
+  $('fig').querySelectorAll('g.node').forEach((g) => {
+    const m = /(?:^|-)s(\d+)-\d+$/.exec(g.id);
+    if (!m || g.dataset.step) return;
+    g.dataset.step = m[1];
+    g.addEventListener('click', () => show(Number(m[1]), 0));
+  });
+};
+const chartWatch = new MutationObserver(hookChart);
+chartWatch.observe($('fig'), { childList: true, subtree: true });
+
+const setMode = (m) => {
+  mode = m;
+  try { localStorage.setItem('pr-flow-mode', m); } catch (e) { /* the saved mode is a convenience only */ }
+  if (step) show(step, tab);
+};
+$('mode').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b && !b.disabled) setMode(b.dataset.mode); });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (b) show(step, Number(b.dataset.n)); });
+document.addEventListener('click', (e) => { const a = e.target.closest('a[href^="#step-"]'); if (a) { e.preventDefault(); show(Number(a.getAttribute('href').slice(6)), 0); } });
+$('prev').addEventListener('click', () => show(step - 1, 0));
+$('next').addEventListener('click', () => show(step + 1, 0));
+narrow.addEventListener('change', place);
+document.addEventListener('keydown', (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('#scroll')) return;
+  if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); show(step + 1, 0); }
+  if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); show(step - 1, 0); }
+  if (e.key === 's') setMode(mode === 'split' ? 'single' : 'split');
+});
+const fromHash = () => { const m = /^#step-(\d+)$/.exec(location.hash); return m ? Number(m[1]) : 0; };
+addEventListener('hashchange', () => { if (fromHash() !== step) show(fromHash(), 0); });
+show(fromHash(), 0);
+}
+</script>
